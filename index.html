@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Power Management Prototype</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body { margin:0; background:#0b1117; font-family:Arial; color:#9befff; overflow:hidden;}
+    .layout{display:flex;height:100vh;justify-content:center;align-items:center;gap:20px;}
+    .power-column{width:180px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:10px;border-right:2px solid #123843;border-radius:8px;}
+    .power-box{width:100%;border:2px solid #2ad4ff;padding:10px;text-align:center;border-radius:6px;cursor:pointer;}
+    .power-box.inactive{opacity:.4;}
+    .power-box h3{margin:0 0 6px;font-size:13px;color:#2ad4ff;}
+    .power-value{font-size:26px;font-weight:bold;}
+    .power-value.zero{color:orange;}
+    .arrow{font-size:28px;cursor:pointer;opacity:.4;user-select:none;}
+    .arrow.active{opacity:1;color:#00ffcc;}
+    .component-strip{display:flex;align-items:flex-end;justify-content:center;padding:20px;gap:22px;flex:1;}
+    .component{width:90px;height:200px;border:2px solid #1b6a7a;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;border-radius:6px;}
+    .component.inactive{border-color:#555;opacity:.5;}
+    .component[data-name]:hover::after{content:attr(data-name);position:absolute;bottom:100%;background:#2ad4ff;color:#0b1117;padding:2px 6px;font-size:10px;border-radius:3px;white-space:nowrap;transform:translateY(-6px);}
+    .cells{display:flex;flex-direction:column-reverse;gap:4px;flex:1;width:100%;margin-bottom:6px;}
+    .cell{flex:1;border:1px solid #2ad4ff;background:#102028;cursor:pointer;border-radius:4px;}
+    .cell.active{background:#2ad4ff;box-shadow:0 0 6px #2ad4ff;}
+    .cell.inactive{background:#555;border-color:#333;}
+    .component img{width:28px;height:28px;border-radius:4px;}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <div class="power-column">
+    <div class="power-box" id="powerPlantBox"><h3>POWER PLANT</h3><div class="power-value" id="powerRemaining">40</div></div>
+    <div class="arrow" id="batteryToggle">⇅</div>
+    <div class="power-box"><h3>BATTERIE</h3><div class="power-value" id="batteryPower">60</div></div>
+    <div class="power-box"><h3>HYDROGENE</h3><div class="power-value" id="hydrogenLevel">10000</div></div>
+  </div>
+  <div class="component-strip" id="components"></div>
+</div>
+<script>
+const TOTAL_POWER=30,BATTERY_MAX=100,BATTERY_HYDROGEN_EQ=2000;
+let HYDROGEN=10000,usedPower=0,batteryPower=60,batteryCharging=false,powerEnabled=true;
+const components=[
+{name:'Armes',cells:10,logo:'logos/armes.png'},
+{name:'Boucliers',cells:12,logo:'logos/boucliers.png'},
+{name:'Moteurs',cells:10,logo:'logos/moteurs.png'},
+{name:'Refroidisseurs',cells:8,logo:'logos/refroidisseurs.png'},
+{name:'Vie / Support',cells:6,logo:'logos/vie.png'},
+{name:'Tracteur Beam',cells:6,logo:'logos/tracteur.png'},
+{name:'Quantum',cells:10,logo:'logos/quantum.png'},
+{name:'Avionique',cells:6,logo:'logos/avionique.png'}
+];
+const container=document.getElementById('components'),
+powerRemainingEl=document.getElementById('powerRemaining'),
+batteryEl=document.getElementById('batteryPower'),
+hydrogenEl=document.getElementById('hydrogenLevel'),
+powerPlantBox=document.getElementById('powerPlantBox');
+
+function updatePower(){
+const freePower=powerEnabled?TOTAL_POWER-usedPower:0;
+powerRemainingEl.textContent=freePower;
+powerRemainingEl.classList.toggle('zero',freePower===0);
+if(batteryCharging&&powerEnabled&&batteryPower<BATTERY_MAX){
+const charge=0.015,hydroNeed=charge*(BATTERY_HYDROGEN_EQ/BATTERY_MAX);
+if(HYDROGEN>=hydroNeed){batteryPower=Math.min(BATTERY_MAX,batteryPower+charge);HYDROGEN-=hydroNeed;}
+}
+if(!powerEnabled||HYDROGEN<=0){
+batteryPower=Math.max(0,batteryPower-usedPower*0.004);
+}
+if(powerEnabled&&HYDROGEN>0){HYDROGEN=Math.max(0,HYDROGEN-usedPower*0.03);}
+batteryEl.textContent=Math.floor(batteryPower);
+batteryEl.classList.toggle('zero',batteryPower===0);
+hydrogenEl.textContent=Math.floor(HYDROGEN);
+document.querySelectorAll('.component').forEach(div=>{
+const cells=[...div.querySelectorAll('.cell')];
+const active=cells.filter(c=>c.classList.contains('active')).length;
+div.classList.toggle('inactive',active===0);
+cells.forEach(c=>c.classList.toggle('inactive',active===0));
+});
+powerPlantBox.classList.toggle('inactive',!powerEnabled);
+}
+
+components.forEach(comp=>{
+const div=document.createElement('div');div.className='component';div.dataset.name=comp.name;
+const cellsDiv=document.createElement('div');cellsDiv.className='cells';
+for(let i=0;i<comp.cells;i++){
+const cell=document.createElement('div');cell.className='cell';
+cell.onclick=()=>{
+const cells=[...cellsDiv.children];
+const idx=cells.indexOf(cell);
+const active=cells.filter(c=>c.classList.contains('active')).length;
+let newCount=idx+1;if(newCount===active)newCount=idx;
+const delta=newCount-active;
+if(powerEnabled&&(usedPower+delta>TOTAL_POWER||usedPower+delta<0))return;
+cells.forEach((c,i)=>c.classList.toggle('active',i<newCount));
+usedPower+=delta;
+};
+cellsDiv.appendChild(cell);
+}
+const img=document.createElement('img');img.src=comp.logo;img.alt=comp.name;
+div.appendChild(cellsDiv);div.appendChild(img);container.appendChild(div);
+});
+document.getElementById('batteryToggle').onclick=e=>{batteryCharging=!batteryCharging;e.target.classList.toggle('active');};
+powerPlantBox.onclick=()=>{powerEnabled=!powerEnabled;};
+setInterval(updatePower,100);
+</script>
+</body>
+</html>
